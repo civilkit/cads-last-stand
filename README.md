@@ -17,7 +17,7 @@ corpus 0.7.0:
 
 | | run on corpus | headline | built exactly | refused or not built | defects |
 |---|---|---|---|---|---|
-| SolidCraft 0.66.0 | 0.7.0 | 94.8% | 94.3% | 5.5% | 0.30% |
+| SolidCraft 0.68.0 | 0.7.0 | 95.3% | 95.7% | 4.0% | 0.29% |
 | MitCad 0.91.0 | 0.7.0 | 96.1% | 94.6% | 3.4% | 1.97% |
 | FreeCAD 26.3 | 0.7.0 | 87.6% | 74.4% | 11.1% | 14.16% |
 | Fusion 2707.1.23 | 0.7.0 | 97.9% | 91.8% | 0.5% | 7.39% |
@@ -28,7 +28,7 @@ build, and defects (a wrong body, an invalid one, a wrong number, no answer) ove
 9,664. The headlines are not over the same items: each is over the core items its program
 was asked, and an item its adapter marks unsupported is not asked. Of the 3,336 must-build
 items of the core set, Fusion's headline is over 3,013 (its adapter marks 379 items of the
-corpus unsupported), SolidCraft's over 3,131, MitCad's over 3,166, FreeCAD's over 3,095
+corpus unsupported), SolidCraft's over 3,140, MitCad's over 3,166, FreeCAD's over 3,095
 and SOLIDWORKS' over 3,118; the site's side by side counts the five only on the 3,795 core
 items all of them were asked. The full breakdown is in
 [results/README.md](results/README.md). This is not a ranking: each program runs through
