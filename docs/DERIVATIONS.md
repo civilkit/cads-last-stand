@@ -2105,10 +2105,10 @@ A design that is another design of its family at another size asks one question 
 tests/test_floor.py reads every family's builds at size 1 for such pairs, and for two
 items of a family with one build; 0.7.0 removes what it found, keeping the earlier design.
 A ball has one length, so prim.sphere is let off (Building blocks). The results files
-made for corpus 0.7.0, solidcraft-0.65.0, 0.66.0, 0.67.1 and 0.68.0, mitcad-0.85.0 and
-0.91.0, freecad-26.3, fusion-2707.1.23 and solidworks-2027-sp0.0, hold none of the removed
-ids; every other file in results/, recorded on corpus 0.5.0 or 0.6.0, holds all 32, and the
-judge passes over ids the corpus no longer has.
+made for corpus 0.7.0, solidcraft-0.65.0, 0.66.0, 0.67.1 and 0.68.0, mitcad-0.85.0, 0.91.0
+and 0.93.0, freecad-26.3, fusion-2707.1.23 and solidworks-2027-sp0.0, hold none of the
+removed ids; every other file in results/, recorded on corpus 0.5.0 or 0.6.0, holds all 32,
+and the judge passes over ids the corpus no longer has.
 
 - bool.napkin R 6.5, r 2.5 (design bool.napkin.9f54e9bfcf): R 13, r 5 at half the size.
   Its 12 items: bool.napkin.0072bc8e22, 0205bc05c5, 2c3152d675, 399fc46a74, 3bbcae9139,
