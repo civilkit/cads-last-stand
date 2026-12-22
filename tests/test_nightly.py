@@ -1,0 +1,48 @@
+import importlib.util
+import json
+import os
+import shutil
+import tempfile
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+spec = importlib.util.spec_from_file_location("nightly_run", os.path.join(ROOT, "nightly", "run.py"))
+run = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(run)
+
+
+class Nightly(unittest.TestCase):
+    def test_versions(self):
+        self.assertEqual(run.key("v26.3"), run.key("26.3.0"))
+        self.assertGreater(run.key("0.100.0"), run.key("0.99.1"))
+        self.assertGreater(run.key("2707.1.23"), run.key("2706.1.17"))
+
+    def test_add_version_keeps_the_layout(self):
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp)
+        path = os.path.join(tmp, "runs.json")
+        shutil.copyfile(os.path.join(ROOT, "results", "runs.json"), path)
+        for prog in ("mitcad", "fusion", "solidcraft"):
+            run.add_version(path, prog, {"version": "99.1", "released": "2030-01-02", "prerelease": prog == "mitcad"})
+        with open(path) as f:
+            text = f.read()
+        with open(os.path.join(ROOT, "results", "runs.json")) as f:
+            before = f.read()
+        self.assertEqual(len(text.splitlines()), len(before.splitlines()) + 3)
+        data = json.loads(text)
+        self.assertEqual(data["mitcad"]["versions"]["99.1"], {"released": "2030-01-02", "prerelease": True})
+        self.assertEqual(data["fusion"]["versions"]["99.1"], {"released": "2030-01-02"})
+
+    def test_release_choice(self):
+        def rel(tag, pre=False, assets=("mitcad-x-windows-x64.zip",), draft=False):
+            return {"tag_name": tag, "prerelease": pre, "draft": draft, "published_at": "2030-01-02T00:00:00Z",
+                    "assets": [{"name": a} for a in assets]}
+        releases = [rel("nightly-2030"), rel("v0.99.0"), rel("v0.100.0", pre=True), rel("v0.101.0", assets=("source.zip",)),
+                    rel("v0.102.0", draft=True)]
+        old, run.sh = run.sh, lambda *a, **k: json.dumps(releases)
+        self.addCleanup(setattr, run, "sh", old)
+        self.assertEqual(run.newest_release("mitcad")["version"], "0.100.0")
+
+
+if __name__ == "__main__":
+    unittest.main()
