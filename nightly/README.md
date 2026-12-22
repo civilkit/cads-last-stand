@@ -15,7 +15,7 @@ results to `main` of each repository, which rebuilds the sites. Nobody reviews t
   in the commit message, since a release that changes a command looks the same as one that fails.
 - **Other runs.** The job waits up to 6 hours for a test run someone else started on the PC, and
   leaves a version's corpus run alone while its folder in `other_runs` was touched in the last
-  two days. It does not use or stop a Fusion it did not start.
+  12 hours. It does not use or stop a Fusion it did not start.
 - **Interrupted.** The corpus goes on where it stopped, the next night.
 
 ## Install

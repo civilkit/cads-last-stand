@@ -35,7 +35,7 @@ PROGRAMS = {
     "solidcraft": {"name": "SolidCraft", "repo": "tangency-labs/solidcraft", "prereleases": True, "jobs": 4,
                    "asset": r"^solidcraft-cli.*windows-x64\.(zip|7z)$", "exe": "solidcraft-cli.exe", "flag": "--cli"},
     "mitcad": {"name": "MitCad", "repo": "mitcad/Mitcad", "prereleases": True, "jobs": 4,
-               "asset": r"^mitcad.*windows-x64\.(zip|7z)$", "exe": "mitcad-cli.exe", "flag": "--cli"},
+               "asset": r"^mitcad-\d[\d.]*-windows-x64\.(zip|7z)$", "exe": "mitcad-cli.exe", "flag": "--cli"},
     "freecad": {"name": "FreeCAD", "repo": "FreeCAD/FreeCAD", "prereleases": False, "jobs": 4,
                 "asset": r"^FreeCAD.*Windows-x86_64.*\.(7z|zip)$", "exe": "freecadcmd.exe", "flag": "--cmd"},
     "fusion": {"name": "Fusion"},
@@ -47,6 +47,8 @@ DEFAULTS = {
     "wait_hours": 6,            # how long to wait for another test run to end
     "free_memory_mb": 8192,     # a batch of the corpus starts only with this much free
     "batch": 500,
+    # the author of the commits: git on the PC may have no identity of its own
+    "author": ["theironchef", "6278036+theironchef@users.noreply.github.com"],
 }
 
 
@@ -181,12 +183,12 @@ def recorded(suite, prog):
 
 
 def in_progress(prog, version, config):
-    """The folder of a hand-started run of this version, where one was touched in the last two days."""
+    """The folder of a hand-started run of this version, where one was touched in the last 12 hours."""
     path = os.path.join(config["other_runs"], "%s-%s-run" % (prog, version))
     if not config["other_runs"] or not os.path.isdir(path):
         return None
     newest = max([os.path.getmtime(path)] + [os.path.getmtime(e.path) for e in os.scandir(path)])
-    return path if time.time() - newest < 48 * 3600 else None
+    return path if time.time() - newest < 12 * 3600 else None
 
 
 # --- this PC ------------------------------------------------------------------------------
@@ -273,10 +275,12 @@ def to_main(suite):
     sh(["git", "clean", "-fd"], clone)
 
 
-def publish(suite, title, body):
+def publish(suite, title, body, author):
     """Commit what the run left in the clone and push it to main, on top of anything pushed meanwhile."""
     clone = CLONES[suite]
     sh(["git", "add", "-A"], clone)
+    sh(["git", "config", "user.name", author[0]], clone)
+    sh(["git", "config", "user.email", author[1]], clone)
     sh(["git", "commit", "-m", title, "-m", body], clone)
     for last in (False, False, True):
         sh(["git", "fetch", "origin"], clone)
@@ -443,7 +447,7 @@ def corpus(prog, rel, exe, config):
         raise Problem("the results could not be summed up: %s" % body[-600:])
     with open(os.path.join(clone, "corpus", "manifest.json"), encoding="utf-8") as f:
         on = json.load(f)["version"]
-    publish("corpus", "Results: %s %s on corpus %s" % (PROGRAMS[prog]["name"], rel["version"], on), body)
+    publish("corpus", "Results: %s %s on corpus %s" % (PROGRAMS[prog]["name"], rel["version"], on), body, config["author"])
     shutil.rmtree(os.path.dirname(out), ignore_errors=True)
 
 
@@ -456,7 +460,7 @@ def subprocess_report(clone, prog, version):
 
 # --- the acid tests -----------------------------------------------------------------------
 
-def acid(prog, rel, exe):
+def acid(prog, rel, exe, config):
     clone, version = CLONES["acid"], rel["version"]
     to_main("acid")
     if prog == "freecad" and version.count(".") == 1:
@@ -485,7 +489,7 @@ def acid(prog, rel, exe):
     body = "%d stages pass before the first failure of each test, of %s." % tuple(map(int, score.split("/")))
     if older:
         body += " %s had %s." % older[0]
-    publish("acid", "Add %s: %s" % (label, score), body)
+    publish("acid", "Add %s: %s" % (label, score), body, config["author"])
 
 
 def acid_fusion(clone, out):
@@ -529,7 +533,7 @@ def one_program(prog, config, state, check):
     for suite in sorted(todo):          # the acid tests first: minutes, where the corpus takes an hour or more
         try:
             if suite == "acid":
-                acid(prog, rel, exe)
+                acid(prog, rel, exe, config)
             else:
                 corpus(prog, rel, exe, config)
         except (Exception, SystemExit) as e:  # noqa: BLE001  the other suite still runs

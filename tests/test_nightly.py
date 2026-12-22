@@ -35,7 +35,7 @@ class Nightly(unittest.TestCase):
         self.assertEqual(data["fusion"]["versions"]["99.1"], {"released": "2030-01-02"})
 
     def test_release_choice(self):
-        def rel(tag, pre=False, assets=("mitcad-x-windows-x64.zip",), draft=False):
+        def rel(tag, pre=False, assets=("mitcad-browser-2026.1220.1-windows-x64.zip", "mitcad-0.1.0-windows-x64.zip"), draft=False):
             return {"tag_name": tag, "prerelease": pre, "draft": draft, "published_at": "2030-01-02T00:00:00Z",
                     "assets": [{"name": a} for a in assets]}
         releases = [rel("nightly-2030"), rel("v0.99.0"), rel("v0.100.0", pre=True), rel("v0.101.0", assets=("source.zip",)),
@@ -43,6 +43,7 @@ class Nightly(unittest.TestCase):
         old, run.sh = run.sh, lambda *a, **k: json.dumps(releases)
         self.addCleanup(setattr, run, "sh", old)
         self.assertEqual(run.newest_release("mitcad")["version"], "0.100.0")
+        self.assertEqual(run.newest_release("mitcad")["asset"]["name"], "mitcad-0.1.0-windows-x64.zip")
 
     def test_publish_goes_on_top_of_a_main_that_moved(self):
         tmp = tempfile.mkdtemp()
@@ -63,8 +64,6 @@ class Nightly(unittest.TestCase):
         git(other, "commit", "-qm", "first")
         git(other, "push", "-q", "origin", "HEAD:main")
         git(tmp, "clone", "-q", origin, clone)
-        git(clone, "config", "user.name", "t")
-        git(clone, "config", "user.email", "t@example.com")
         old, run.CLONES = run.CLONES, {"acid": clone}
         self.addCleanup(setattr, run, "CLONES", old)
         run.to_main("acid")
@@ -73,7 +72,7 @@ class Nightly(unittest.TestCase):
         git(other, "add", "-A")
         git(other, "commit", "-qm", "meanwhile")
         git(other, "push", "-q", "origin", "HEAD:main")
-        run.publish("acid", "Add a result", "body")
+        run.publish("acid", "Add a result", "body", ["a", "a@example.com"])
         self.assertEqual(git(origin, "log", "--format=%s", "main").split("\n")[:3], ["Add a result", "meanwhile", "first"])
 
 
