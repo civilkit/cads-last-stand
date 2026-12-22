@@ -1,14 +1,14 @@
-"""Nightly: test each new release of SolidCraft, MitCad, FreeCAD and Fusion, and propose the results.
+"""Nightly: test each new release of SolidCraft, MitCad, FreeCAD and Fusion, and publish the results.
 
-    python run.py              look for new releases, run both suites on them, open pull requests
+    python run.py              look for new releases, run both suites on them, publish the results
     python run.py --check      only say what is new and what would run
     python run.py --only mitcad
 
 For each program the newest release is compared with the newest version each suite has
 results for (this corpus, and the CAD acid tests), on any branch pushed to GitHub. Where a
 suite is behind, the release is downloaded, the suite is run, and the results are committed
-to the branch `nightly/results` of that suite's repository, with one open pull request each.
-Nothing is ever pushed to `main`. nightly/README.md says how it is installed and what it keeps.
+to `main` of that suite's repository, which rebuilds its site. nightly/README.md says how it is
+installed and what it keeps.
 
 Standard library only, but the acid tests' pictures need numpy and Pillow in the Python that runs this.
 """
@@ -27,7 +27,6 @@ import urllib.request
 import zipfile
 
 HOME = os.path.dirname(os.path.abspath(__file__))
-BRANCH = "nightly/results"
 REPOS = {"corpus": "theironchef/cads-last-stand", "acid": "theironchef/cad-acid-tests"}
 CLONES = {k: os.path.join(HOME, "repos", v.split("/")[1]) for k, v in REPOS.items()}
 FUSION_NOTES = "https://help.autodesk.com/cloudhelp/ENU/Fusion-ReleaseNotes/files/FIC-REL-NOTES-INC.htm"
@@ -169,9 +168,9 @@ def newest_fusion(state):
     return {"version": version}
 
 
-def recorded(suite, prog, state):
-    """The versions the suite has results for: on any pushed branch, or proposed by this job before."""
-    clone, out = CLONES[suite], set(state.get("done", {}).get(suite, {}).get(prog, []))
+def recorded(suite, prog):
+    """The versions the suite has results for, on any pushed branch."""
+    clone, out = CLONES[suite], set()
     refs = sh(["git", "for-each-ref", "--format=%(refname)", "refs/remotes/origin"], clone).split()
     for ref in refs:
         for path in sh(["git", "ls-tree", "--name-only", ref, "results/"], clone, check=False).splitlines():
@@ -263,53 +262,36 @@ def fetch(suite):
     if not os.path.isdir(os.path.join(clone, ".git")):
         os.makedirs(os.path.dirname(clone), exist_ok=True)
         sh(["gh", "repo", "clone", REPOS[suite], clone])
+    to_main(suite)
+
+
+def to_main(suite):
+    """Put the clone on the newest main."""
+    clone = CLONES[suite]
     sh(["git", "fetch", "--prune", "origin"], clone)
     sh(["git", "checkout", "-f", "--detach", "origin/main"], clone)
     sh(["git", "clean", "-fd"], clone)
 
 
-def open_pr(suite):
-    prs = json.loads(sh(["gh", "pr", "list", "-R", REPOS[suite], "--head", BRANCH, "--state", "open",
-                         "--json", "number,url,body"]))
-    return prs[0] if prs else None
-
-
-def start_branch(suite):
-    """The results branch: on top of its open pull request, with main merged in, or new from main."""
-    clone = CLONES[suite]
-    if open_pr(suite):
-        sh(["git", "checkout", "-f", "-B", BRANCH, "origin/" + BRANCH], clone)
-        try:
-            sh(["git", "merge", "--no-edit", "origin/main"], clone)
-        except Problem as e:
-            sh(["git", "merge", "--abort"], clone, check=False)
-            raise Problem("the open pull request of %s conflicts with main; merge or close it first (%s)" % (REPOS[suite], e))
-    else:
-        sh(["git", "checkout", "-f", "-B", BRANCH, "origin/main"], clone)
-
-
-def propose(suite, prog, version, title, body, state):
-    """Commit what the run left in the clone, push the branch, and open or extend its pull request."""
+def publish(suite, title, body):
+    """Commit what the run left in the clone and push it to main, on top of anything pushed meanwhile."""
     clone = CLONES[suite]
     sh(["git", "add", "-A"], clone)
     sh(["git", "commit", "-m", title, "-m", body], clone)
-    pr = open_pr(suite)
-    # without an open pull request the branch starts again from main, so an old one is replaced
-    sh(["git", "push"] + ([] if pr else ["--force"]) + ["origin", "%s:refs/heads/%s" % (BRANCH, BRANCH)], clone)
-    text = os.path.join(HOME, "pr-body.md")
-    section = "## %s\n\n%s\n" % (title, body)
-    with open(text, "w", encoding="utf-8") as f:
-        f.write((pr["body"].rstrip() + "\n\n" if pr else "Results of the nightly run, one section per release.\n\n") + section)
-    if pr:
-        sh(["gh", "pr", "edit", str(pr["number"]), "-R", REPOS[suite], "--body-file", text])
-        url = pr["url"]
-    else:
-        url = sh(["gh", "pr", "create", "-R", REPOS[suite], "--base", "main", "--head", BRANCH,
-                  "--title", "Nightly results", "--body-file", text]).strip()
-    done = state.setdefault("done", {}).setdefault(suite, {}).setdefault(prog, [])
-    done.append(version)
-    save("state.json", state)
-    log("%s: %s" % (title, url))
+    for last in (False, False, True):
+        sh(["git", "fetch", "origin"], clone)
+        try:
+            sh(["git", "rebase", "origin/main"], clone)
+        except Problem as e:
+            sh(["git", "rebase", "--abort"], clone, check=False)
+            raise Problem("main changed while the tests ran, and the results conflict with it: %s" % e)
+        try:
+            sh(["git", "push", "origin", "HEAD:refs/heads/main"], clone)
+            break
+        except Problem:                 # main moved between the fetch and the push
+            if last:
+                raise
+    log("%s: published as https://github.com/%s/commit/%s" % (title, REPOS[suite], sh(["git", "rev-parse", "HEAD"], clone).strip()))
 
 
 # --- the corpus ---------------------------------------------------------------------------
@@ -379,7 +361,7 @@ def add_version(path, prog, rel):
 
 def report_corpus(clone, prog, version):
     """Bring README.md's table up to date from the newest file of each program. Returns the
-    text of the pull request's section. The table's columns are defined under it in README.md."""
+    text of the commit message. The table's columns are defined under it in README.md."""
     sys.path.insert(0, clone)
     from cadexact import judge, metrics, site
     items = judge.load_items()
@@ -440,7 +422,7 @@ def report_corpus(clone, prog, version):
                      % (earlier[-1][1], format(ch["both"], ","), len(ch["exact_gained"]), len(ch["exact_lost"]),
                         len(ch["defects_fixed"]), len(ch["defects_new"])))
         if len(ch["exact_lost"]) + len(ch["defects_new"]) > 50 or own["kinds"]["crash"] > was["kinds"]["crash"] + 20:
-            notes.append("**Check before merging:** this is a large drop. The release may have changed a command the adapter uses.")
+            notes.append("CHECK THIS RUN: it is a large drop. The release may have changed a command the adapter uses.")
         for what in ("exact_lost", "defects_new"):
             if ch[what]:
                 lines.append("%s: %s" % (what.replace("_", " ").capitalize(), ", ".join(ch[what][:20])
@@ -449,19 +431,19 @@ def report_corpus(clone, prog, version):
     return "\n\n".join(lines + notes)
 
 
-def corpus(prog, rel, exe, config, state):
-    start_branch("corpus")
+def corpus(prog, rel, exe, config):
+    to_main("corpus")
     out, clone = run_corpus(prog, rel, exe, config), CLONES["corpus"]
+    to_main("corpus")                   # the run takes an hour or more: write the report on today's main
     shutil.copyfile(out, os.path.join(clone, "results", "%s-%s.jsonl" % (prog, rel["version"])))
     add_version(os.path.join(clone, "results", "runs.json"), prog, rel)
-    # in a process of its own: a second program tonight must not get this branch's modules from memory
+    # in a process of its own: a second program tonight must not get an earlier main's modules from memory
     code, body = subprocess_report(clone, prog, rel["version"])
     if code:
         raise Problem("the results could not be summed up: %s" % body[-600:])
     with open(os.path.join(clone, "corpus", "manifest.json"), encoding="utf-8") as f:
         on = json.load(f)["version"]
-    propose("corpus", prog, rel["version"], "Results: %s %s on corpus %s" % (PROGRAMS[prog]["name"], rel["version"], on),
-            body, state)
+    publish("corpus", "Results: %s %s on corpus %s" % (PROGRAMS[prog]["name"], rel["version"], on), body)
     shutil.rmtree(os.path.dirname(out), ignore_errors=True)
 
 
@@ -474,9 +456,9 @@ def subprocess_report(clone, prog, version):
 
 # --- the acid tests -----------------------------------------------------------------------
 
-def acid(prog, rel, exe, state):
+def acid(prog, rel, exe):
     clone, version = CLONES["acid"], rel["version"]
-    start_branch("acid")
+    to_main("acid")
     if prog == "freecad" and version.count(".") == 1:
         version += ".0"                 # as FreeCAD names itself, and as the results here are named
     out = os.path.join(clone, "results", "%s-%s.jsonl" % (prog, version))
@@ -503,7 +485,7 @@ def acid(prog, rel, exe, state):
     body = "%d stages pass before the first failure of each test, of %s." % tuple(map(int, score.split("/")))
     if older:
         body += " %s had %s." % older[0]
-    propose("acid", prog, rel["version"], "Add %s: %s" % (label, score), body, state)
+    publish("acid", "Add %s: %s" % (label, score), body)
 
 
 def acid_fusion(clone, out):
@@ -524,7 +506,7 @@ def acid_fusion(clone, out):
 # --- the night ----------------------------------------------------------------------------
 
 def one_program(prog, config, state, check):
-    have = {suite: recorded(suite, prog, state) for suite in REPOS}
+    have = {suite: recorded(suite, prog) for suite in REPOS}
     if prog == "fusion":
         if check:
             log("Fusion: a check does not start it; last seen %s, tested %s"
@@ -547,9 +529,9 @@ def one_program(prog, config, state, check):
     for suite in sorted(todo):          # the acid tests first: minutes, where the corpus takes an hour or more
         try:
             if suite == "acid":
-                acid(prog, rel, exe, state)
+                acid(prog, rel, exe)
             else:
-                corpus(prog, rel, exe, config, state)
+                corpus(prog, rel, exe, config)
         except (Exception, SystemExit) as e:  # noqa: BLE001  the other suite still runs
             problems.append("%s: %s" % (suite, e))
             if not isinstance(e, Problem):

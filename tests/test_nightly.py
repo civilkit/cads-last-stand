@@ -2,6 +2,7 @@ import importlib.util
 import json
 import os
 import shutil
+import subprocess
 import tempfile
 import unittest
 
@@ -42,6 +43,38 @@ class Nightly(unittest.TestCase):
         old, run.sh = run.sh, lambda *a, **k: json.dumps(releases)
         self.addCleanup(setattr, run, "sh", old)
         self.assertEqual(run.newest_release("mitcad")["version"], "0.100.0")
+
+    def test_publish_goes_on_top_of_a_main_that_moved(self):
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+
+        def git(where, *args):
+            return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com"] + list(args),
+                                  cwd=where, check=True, capture_output=True, text=True).stdout
+
+        def write(where, name):
+            with open(os.path.join(where, name), "w") as f:
+                f.write(name)
+        origin, clone, other = (os.path.join(tmp, n) for n in ("origin", "clone", "other"))
+        git(tmp, "init", "-q", "--bare", "-b", "main", origin)
+        git(tmp, "clone", "-q", origin, other)
+        write(other, "first")
+        git(other, "add", "-A")
+        git(other, "commit", "-qm", "first")
+        git(other, "push", "-q", "origin", "HEAD:main")
+        git(tmp, "clone", "-q", origin, clone)
+        git(clone, "config", "user.name", "t")
+        git(clone, "config", "user.email", "t@example.com")
+        old, run.CLONES = run.CLONES, {"acid": clone}
+        self.addCleanup(setattr, run, "CLONES", old)
+        run.to_main("acid")
+        write(clone, "result")
+        write(other, "meanwhile")
+        git(other, "add", "-A")
+        git(other, "commit", "-qm", "meanwhile")
+        git(other, "push", "-q", "origin", "HEAD:main")
+        run.publish("acid", "Add a result", "body")
+        self.assertEqual(git(origin, "log", "--format=%s", "main").split("\n")[:3], ["Add a result", "meanwhile", "first"])
 
 
 if __name__ == "__main__":

@@ -1,20 +1,18 @@
 # Nightly run
 
 `run.py` looks for a new release of SolidCraft, MitCad, FreeCAD and Fusion, runs this corpus
-and the [CAD acid tests](https://github.com/theironchef/cad-acid-tests) on it, and proposes the
-results as a pull request in each repository. It never pushes to `main`: the sites change when a
-pull request is merged.
+and the [CAD acid tests](https://github.com/theironchef/cad-acid-tests) on it, and pushes the
+results to `main` of each repository, which rebuilds the sites. Nobody reviews them first.
 
 - **What counts as new.** The newest numbered release (GitHub's releases; for Fusion, Autodesk's
   release notes and the installed Fusion), where a suite has no result as new on any pushed
   branch. Releases in between are not run. Prereleases count for SolidCraft and MitCad, not for
   FreeCAD. Fusion updates itself: when the notes name a newer one, the job leaves it open for 30
   minutes, and tries again the next night if the update has not come.
-- **Pull requests.** Each repository has one, from the branch `nightly/results`. Until it is
-  merged or closed, later nights add to it. This repository's brings `results/`, `runs.json` and
-  the table in the main README up to date; the discussion in `results/README.md` stays as it was.
-  A large drop against the version before is marked "Check before merging", since a release that
-  changes a command looks the same as one that fails.
+- **What it publishes.** One commit per release and suite. This repository's brings `results/`,
+  `runs.json` and the table in the main README up to date; the discussion in `results/README.md`
+  stays as it was. A large drop against the version before is published too, with "CHECK THIS RUN"
+  in the commit message, since a release that changes a command looks the same as one that fails.
 - **Other runs.** The job waits up to 6 hours for a test run someone else started on the PC, and
   leaves a version's corpus run alone while its folder in `other_runs` was touched in the last
   two days. It does not use or stop a Fusion it did not start.
